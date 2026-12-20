@@ -1,0 +1,34 @@
+name: Extract website
+on:
+  push:
+    branches: [main]
+    paths: ["website.zip", ".github/workflows/extract-website.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract website.zip into repository root
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/extracted
+          mkdir -p /tmp/extracted
+          unzip -q website.zip -d /tmp/extracted
+          rm -rf /tmp/extracted/__MACOSX
+          index=$(find /tmp/extracted -maxdepth 4 -iname "index.html" -print | awk '{n=gsub(/\//,"/"); print n, $0}' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$index" ]; then echo "No index.html found. Files:"; find /tmp/extracted -type f | head -n 100; exit 1; fi
+          src=$(dirname "$index")
+          echo "Using site root: $src"
+          rm -rf "$src/.github" "$src/.git"
+          cp -a "$src"/. .
+          touch .nojekyll
+          find . -maxdepth 2 -type f | sort | head -n 100
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Publish website files from website.zip"; git push; fi
